@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duct Airflow Calculator</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2b3338">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Airflow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plant-floor instrument, precise and plain
+   IDEA: a commissioning test sheet: stations D1..Dn along the duct, points I1..I5 across each section
+   PICTURE: live duct drawing + cross-section with point positions, big totals
+   COLOUR and TYPE: galvanized steel, charcoal, safety yellow; Barlow Condensed + Barlow
+   LAYOUT: results, how-it-works drawing, station sheets, filter + sizing, formulas */
+:root{color-scheme:light dark;--bg:light-dark(#e9ecee,#15191c);--card:light-dark(#fff,#1f2529);--ink:light-dark(#15191c,#eef1f3);--mut:light-dark(#5b666e,#9aa6ae);--line:light-dark(#cfd5d9,#323a40);--acc:#f5b800;--accInk:#15191c;--ok:light-dark(#1d7a46,#5fd08f);--bad:light-dark(#b42318,#ff8a7a);--steel:light-dark(#2b3338,#0d1012);--soft:light-dark(#f4f6f7,#252c31)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+h2{font-size:28px;margin-bottom:12px;text-wrap:balance}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:clamp(14px,2vw,24px)}
+.mut{color:var(--mut);font-size:14px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%}
+input:disabled{opacity:.5}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button{cursor:pointer;width:auto;font-weight:600}.p{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hd{background:var(--steel);color:#eef1f3;padding-bottom:0}
+.hd h1{font-size:clamp(32px,4.4vw,48px);font-weight:700}
+.hd p{margin:6px 0 0;color:#b9c3c9;max-width:72ch}
+.res{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px;transform:translateY(28px)}
+.res .card{color:var(--ink);border:0;box-shadow:0 6px 18px rgb(0 0 0/.18)}
+.res .k{font-size:14px;color:var(--mut)}
+.res .big{font-size:clamp(30px,3.6vw,46px);font-weight:700;white-space:nowrap}
+.res .u{font-size:15px;color:var(--mut)}
+.res .hero{background:var(--acc);color:var(--accInk)}.res .hero .k,.res .hero .u{color:#3b3200}
+@media(max-width:860px){.res{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header class="band hd"><div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h1>Duct airflow calculator</h1><button id="inst" class="p" hidden>Install app</button></div>
+  <p>Measure velocity at points I1–I5 across the duct at each station D1, D2, D3. The calculator averages them and works out FPM, CFM, the change between stations and the air-to-cloth ratio.</p>
+  <div class="res" aria-live="polite">
+    <div class="card"><div class="k" id="kF">First station</div><div class="big" id="rF">–</div><div class="u" id="rFm">CFM</div></div>
+    <div class="card"><div class="k" id="kL">Last station</div><div class="big" id="rL">–</div><div class="u" id="rLm">CFM</div></div>
+    <div class="card"><div class="k">Change first → last</div><div class="big" id="rDiff">–</div><div class="u" id="rDiffN">leakage / reading check</div></div>
+    <div class="card hero"><div class="k">Air-to-cloth ratio</div><div class="big" id="rAC">–</div><div class="u" id="rACm">ft/min (CFM/ft²)</div></div>
+  </div>
+</div></header>
+
+<style>
+.how{padding-top:60px}
+.hw{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:center}
+@media(max-width:760px){.hw{grid-template-columns:minmax(0,1fr)}}
+.hw svg{width:100%;height:auto;display:block}#sec{max-width:260px;margin:0 auto}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px;padding:0;list-style:none;counter-reset:s}
+.steps li{background:var(--soft);border-radius:10px;padding:12px 14px;counter-increment:s}
+.steps li::before{content:counter(s);display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--acc);color:var(--accInk);font-weight:700;margin-right:8px}
+@media(max-width:860px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.steps{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band how"><div class="wrap card">
+  <h2>How it works: Q = V × A</h2>
+  <div class="hw">
+    <svg id="side" viewBox="0 0 640 220" role="img" aria-label="Duct side view with measuring stations"></svg>
+    <svg id="sec" viewBox="0 0 260 260" role="img" aria-label="Duct cross-section with traverse points"></svg>
+  </div>
+  <ol class="steps">
+    <li>Drill test holes at each station (D1, D2, D3) in a straight run of duct.</li>
+    <li>Put the pitot tube or anemometer at each point I1–I5 and read velocity or velocity pressure.</li>
+    <li>Average the points: one reading is not enough, because air is fastest in the centre.</li>
+    <li>Multiply average velocity by duct area to get CFM. Compare stations to find leaks.</li>
+  </ol>
+</div></section>
+
+<style>
+.opts{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.opts label,.st label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.opts label{flex:1 1 160px;max-width:240px}
+.sts{display:grid;gap:14px;margin-top:16px}
+.st{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card)}
+.sh{display:grid;grid-template-columns:auto minmax(0,2fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:10px;align-items:end}
+.tag{font-family:"Barlow Condensed";font-weight:700;font-size:24px;padding:4px 12px;border-radius:8px;background:var(--steel);color:#fff;align-self:center}
+.pts{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:12px}
+.pts label span{font-weight:600;color:var(--ink)}.pts small{color:var(--mut);font-size:13px}
+.out{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:12px;background:var(--soft);border-radius:10px;padding:10px 12px}
+.out div{font-size:13px;color:var(--mut)}.out b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.low{color:var(--bad)!important}.good{color:var(--ok)!important}
+.x{background:none;border:1px solid var(--line);min-width:44px}
+@media(max-width:760px){.sh{grid-template-columns:auto minmax(0,1fr) auto}.sh .w{grid-column:1/-1}.out{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap card">
+  <h2>Station readings</h2>
+  <div class="opts">
+    <label>Duct diameter unit<select id="du"><option value="mm">mm</option><option value="in">inch</option></select></label>
+    <label>Points per station<select id="np"><option value="5">5 points: I1–I5 cross (quick check)</option><option value="12">12 points: 6 per diameter × 2 (Log-T)</option><option value="20">20 points: 10 per diameter × 2 (Log-T)</option></select></label>
+    <label>Air temperature, °C<input id="tC" type="number" step="any" value="30"></label>
+    <label>Altitude, m<input id="alt" type="number" step="any" value="0"></label>
+    <label>Min transport velocity, FPM<input id="vmin" type="number" step="any" value="3500"></label>
+  </div>
+  <p class="mut" style="margin:10px 0 0">Air density used: <b id="rho">–</b>. <span id="depthNote"></span> Sample readings are filled in for a 500 mm duct so you can see it working.</p>
+  <div class="sts" id="sts"></div>
+  <div class="btns"><button class="p" id="add">Add station</button><button id="copy">Copy results (CSV)</button><button id="clear">Clear readings</button><button id="sample">Load sample</button><span class="mut" id="msg" role="status"></span></div>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}.form .w{grid-column:1/-1}
+.box{margin-top:16px;padding:14px;border-radius:10px;background:var(--soft)}
+.box .big{font-size:36px;font-weight:700}
+.gauge{position:relative;height:14px;border-radius:7px;margin:12px 0 4px;background:linear-gradient(90deg,var(--ok) 0 50%,var(--acc) 50% 75%,var(--bad) 75%)}
+.gauge i{position:absolute;top:-5px;width:4px;height:24px;background:var(--ink);border-radius:2px;transform:translateX(-2px);transition:left .3s}
+.gs{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap two">
+  <div class="card">
+    <h2>Air-to-cloth ratio</h2>
+    <div class="form">
+      <label class="w">Airflow to use<select id="acSrc"></select></label>
+      <label>Custom CFM<input id="acC" type="number" step="any" value="8000"></label>
+      <label>Filter type<select id="ft"><option value="pj">Pulse-jet bags</option><option value="cart">Cartridge</option><option value="ra">Shaker / reverse air</option></select></label>
+      <label>Bag diameter, mm<input id="bd" type="number" step="any" value="160"></label>
+      <label>Bag length, mm<input id="bl" type="number" step="any" value="3000"></label>
+      <label>Number of bags<input id="bn" type="number" step="1" value="120"></label>
+      <label>Or known cloth area, m²<input id="ba" type="number" step="any" placeholder="blank = use bags"></label>
+    </div>
+    <div class="box">
+      <div class="mut">Cloth area <b id="cA">–</b></div>
+      <div class="big" id="acBig">–</div>
+      <div class="mut" id="acNote"></div>
+      <div class="gauge"><i id="gI"></i></div>
+      <div class="gs"><span>0</span><span id="gMid">–</span><span id="gMax">–</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Duct size and velocity</h2>
+    <div class="form">
+      <label class="w">Solve for<select id="sv"><option value="d">Duct diameter (from CFM + FPM)</option><option value="v">Velocity (from CFM + diameter)</option><option value="q">CFM (from FPM + diameter)</option></select></label>
+      <label>CFM<input id="sQ" type="number" step="any" value="8000"></label>
+      <label>Velocity, FPM<input id="sV" type="number" step="any" value="4000"></label>
+      <label class="w">Duct diameter (unit set above)<input id="sD" type="number" step="any" value="500"></label>
+    </div>
+    <div class="box"><div class="mut" id="sL">Result</div><div class="big" id="sR">–</div><div class="mut" id="sX"></div></div>
+  </div>
+</div></section>
+
+<style>
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:4px 24px}
+.f div{padding:10px 0;border-bottom:1px solid var(--line)}.f b{display:block}
+code{font-size:14px;overflow-wrap:anywhere}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap card">
+  <h2>Formulas used</h2>
+  <div class="f">
+    <div><b>Duct area</b><code>A (ft²) = π × (D in ÷ 12)² ÷ 4</code> · <code>A (m²) = π × (D mm ÷ 1000)² ÷ 4</code></div>
+    <div><b>Airflow</b><code>CFM = FPM × A(ft²)</code> · <code>m³/h = m/s × A(m²) × 3600</code></div>
+    <div><b>Velocity from airflow</b><code>FPM = CFM ÷ A</code></div>
+    <div><b>Diameter for a target</b><code>D (in) = 12 × √(4 × CFM ÷ (π × FPM))</code></div>
+    <div><b>Pitot / manometer (imperial)</b><code>FPM = 1096.2 × √(VP in.wg ÷ ρ)</code>; at standard air ρ = 0.075 lb/ft³ this is <code>4005 × √VP</code></div>
+    <div><b>Pitot (metric)</b><code>V (m/s) = √(2 × VP Pa ÷ ρ kg/m³)</code>; at 1.2 kg/m³ this is <code>1.29 × √VP Pa</code></div>
+    <div><b>Air density</b><code>ρ = 0.075 × 530 ÷ (°F + 460) × (1 − 6.8754e-6 × ft)^5.2559</code></div>
+    <div><b>Averaging points</b>Velocity readings: simple mean. Pressure readings: average √VP at each point, then convert.</div>
+    <div><b>Air-to-cloth</b><code>A/C = CFM ÷ cloth ft²</code>; bag area = π × bag dia × bag length × number of bags</div>
+    <div><b>Station change</b><code>% = (Q last − Q first) ÷ Q first × 100</code></div>
+    <div><b>Conversions</b><code>1 m/s = 196.85 FPM · 1 CFM = 1.699 m³/h · 1 mmWC = 9.807 Pa · 1 in.wg = 249.09 Pa = 25.4 mmWC</code></div>
+    <div><b>Log-Tchebycheff depths</b>6 per diameter: 0.032, 0.135, 0.321, 0.679, 0.865, 0.968 × D. 10 per diameter: 0.019, 0.077, 0.153, 0.217, 0.361, 0.639, 0.783, 0.847, 0.923, 0.981 × D.</div>
+  </div>
+  <p class="mut">App version <b id="ver"></b>. Measure in straight duct, well away from elbows, branches and the fan. The 5-point cross is a quick check; use 2 × 6 or 2 × 10 Log-T points for test reports. Air-to-cloth bands are rules of thumb; check your filter supplier's data.</p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const MODES=[['fpm','Velocity FPM'],['ms','Velocity m/s'],['vpmm','VP mmWC'],['vppa','VP Pa'],['vpin','VP in.wg']];
+const LT={6:[.032,.135,.321,.679,.865,.968],10:[.019,.077,.153,.217,.361,.639,.783,.847,.923,.981]};
+const SAMPLE=[['D1 · after hood',500,'vpmm',[26,25,27,24,30]],['D2 · mid run',500,'vpmm',[25,24,26,24,29]],['D3 · before collector',500,'vpmm',[24,23,25,22,28]]];
+const KEY='airflow-calc-v2';
+const f=(x,d=0)=>isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:d,minimumFractionDigits:d}):'–';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S=[];
+
+function np(){return +$('np').value}
+function ptInfo(i,n,dia){ // label hint + insertion depth
+  if(n===5)return ['I1 top','I2 right','I3 bottom','I4 left','I5 centre'][i].slice(3);
+  const per=n/2, fr=LT[per][i%per], dia_=+dia||0, unit=$('du').value;
+  return (i<per?'vert ':'horiz ')+(dia_?f(fr*dia_,unit==='mm'?0:2)+(unit==='mm'?' mm':' in'):fr+'D');
+}
+function render(){
+  const n=np();
+  $('sts').innerHTML=S.map((s,k)=>`<div class="st" data-k="${k}">
+    <div class="sh"><span class="tag">D${k+1}</span>
+      <label class="w">Name / location<input data-f="name" value="${esc(s.name)}"></label>
+      <label>Duct dia<input data-f="dia" type="number" step="any" value="${esc(s.dia)}"></label>
+      <label>Reading type<select data-f="mode">${MODES.map(([m,t])=>`<option value="${m}"${m===s.mode?' selected':''}>${t}</option>`).join('')}</select></label>
+      <button class="x" data-del="${k}" aria-label="Remove D${k+1}" ${S.length<2?'disabled':''}>✕</button></div>
+    <div class="pts">${Array.from({length:n},(_,i)=>`<label><span>I${i+1}</span><input data-i="${i}" inputmode="decimal" value="${esc(s.vals[i])}"><small>${esc(ptInfo(i,n,s.dia))}</small></label>`).join('')}</div>
+    <div class="out"><div>Area<b class="oA"></b></div><div>Avg velocity<b class="oV"></b></div><div>m/s<b class="oM"></b></div><div>CFM<b class="oQ"></b></div><div>m³/h<b class="oH"></b></div></div>
+  </div>`).join('');
+  const cur=$('acSrc').value;
+  $('acSrc').innerHTML=S.map((s,k)=>`<option value="${k}">Station D${k+1}</option>`).join('')+'<option value="avg">Average of stations</option><option value="c">Custom CFM</option>';
+  if([...$('acSrc').options].some(o=>o.value===cur))$('acSrc').value=cur; else $('acSrc').value=String(S.length-1);
+  $('depthNote').textContent=n===5?'I1–I4 sit on two diameters (top, right, bottom, left) with I5 in the centre.':'Small text under each point is the probe insertion depth from the inside wall.';
+}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
+function save(){try{const o={};['du','np','tC','alt','vmin','acSrc','acC','ft','bd','bl','bn','ba','sv','sQ','sV','sD'].forEach(k=>o[k]=$(k).value);localStorage.setItem(KEY,JSON.stringify({S,o}))}catch(e){}}
+function density(){const tF=(+$('tC').value||0)*9/5+32,ft=(+$('alt').value||0)*3.28084;return 0.075*530/(tF+460)*Math.pow(1-6.8754e-6*ft,5.2559)}
+function areaFt(d){const di=$('du').value==='mm'?d/25.4:d;return Math.PI*(di/12)**2/4}
+
+function stationCalc(s,rho,n){
+  const r=s.vals.slice(0,n).map(v=>parseFloat(v)).filter(v=>isFinite(v)&&v>=0);
+  const A=+s.dia>0?areaFt(+s.dia):NaN; let v=NaN;
+  if(r.length){
+    const mean=r.reduce((a,b)=>a+b,0)/r.length, msq=r.reduce((a,b)=>a+Math.sqrt(b),0)/r.length, vp=x=>1096.2*x/Math.sqrt(rho);
+    v={fpm:mean,ms:mean*196.85,vpin:vp(msq),vpmm:vp(msq/Math.sqrt(25.4)),vppa:vp(msq/Math.sqrt(249.09))}[s.mode];
+  }
+  return {A,v,q:v*A,n:r.length};
+}
+
+function drawPics(R){
+  const n=S.length, x0=40,x1=600, ink='currentColor';
+  let g=`<g fill="none" stroke="var(--mut)" stroke-width="2"><line x1="${x0}" y1="60" x2="${x1}" y2="60"/><line x1="${x0}" y1="140" x2="${x1}" y2="140"/><ellipse cx="${x0}" cy="100" rx="14" ry="40"/><ellipse cx="${x1}" cy="100" rx="14" ry="40"/></g>`;
+  g+=`<g fill="var(--acc)"><path d="M${x0+30} 100 h40 v-8 l16 12 -16 12 v-8 h-40z"/></g><text x="${x0+30}" y="84" font-size="13" fill="var(--mut)">airflow</text>`;
+  S.forEach((s,k)=>{const x=n===1?320:x0+90+(x1-x0-150)*k/(n-1),c=R[k];
+    g+=`<ellipse cx="${x}" cy="100" rx="12" ry="40" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="4 3"/>
+    <text x="${x}" y="40" text-anchor="middle" font-size="18" font-weight="700" fill="var(--ink)" font-family="Barlow Condensed">D${k+1}</text>
+    <text x="${x}" y="168" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)">${isFinite(c.q)?f(c.q)+' CFM':'–'}</text>
+    <text x="${x}" y="188" text-anchor="middle" font-size="13" fill="var(--mut)">${isFinite(c.v)?f(c.v)+' FPM':''}</text>`});
+  $('side').innerHTML=g;
+  // cross-section
+  const N=np(),cx=130,cy=130,R0=95; let h=`<circle cx="${cx}" cy="${cy}" r="${R0}" fill="var(--soft)" stroke="var(--ink)" stroke-width="3"/>`;
+  let pts=[];
+  if(N===5){const d=R0*0.6;pts=[[cx,cy-d],[cx+d,cy],[cx,cy+d],[cx-d,cy],[cx,cy]]}
+  else{const per=N/2;LT[per].forEach(fr=>pts.push([cx,cy-R0+2*R0*fr]));LT[per].forEach(fr=>pts.push([cx-R0+2*R0*fr,cy]))
+    h+=`<line x1="${cx}" y1="${cy-R0}" x2="${cx}" y2="${cy+R0}" stroke="var(--line)"/><line x1="${cx-R0}" y1="${cy}" x2="${cx+R0}" y2="${cy}" stroke="var(--line)"/>`}
+  pts.forEach(([x,y],i)=>{h+=`<circle cx="${x}" cy="${y}" r="${N===5?13:6}" fill="var(--acc)" stroke="var(--accInk)"/>`;if(N===5)h+=`<text x="${x}" y="${y+5}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accInk)">I${i+1}</text>`});
+  h+=`<text x="${cx}" y="252" text-anchor="middle" font-size="13" fill="var(--mut)">cross-section at each station</text>`;
+  $('sec').innerHTML=h;
+}
+
+function calc(){
+  const rho=density(), vmin=+$('vmin').value||0, n=np();
+  $('rho').textContent=f(rho,4)+' lb/ft³ ('+f(rho*16.0185,3)+' kg/m³)';
+  const R=S.map(s=>stationCalc(s,rho,n));
+  document.querySelectorAll('.st').forEach((el,k)=>{const c=R[k],q=(c2,t)=>el.querySelector(c2).textContent=t;
+    q('.oA',isFinite(c.A)?f(c.A,3)+' ft²':'–');q('.oV',isFinite(c.v)?f(c.v)+' FPM':'–');q('.oM',f(c.v/196.85,1));q('.oQ',f(c.q));q('.oH',f(c.q*1.699));
+    el.querySelector('.oV').className='oV '+(isFinite(c.v)&&vmin?(c.v<vmin?'low':'good'):'');});
+  const ok=R.map((c,k)=>[c,k]).filter(([c])=>isFinite(c.q));
+  const F=ok[0],L=ok[ok.length-1];
+  $('kF').textContent=F?'Station D'+(F[1]+1):'First station';$('kL').textContent=L?'Station D'+(L[1]+1):'Last station';
+  $('rF').textContent=F?f(F[0].q):'–';$('rFm').textContent=F?'CFM · '+f(F[0].q*1.699)+' m³/h':'CFM';
+  $('rL').textContent=L?f(L[0].q):'–';$('rLm').textContent=L?'CFM · '+f(L[0].q*1.699)+' m³/h':'CFM';
+  const df=F&&L&&F!==L?(L[0].q-F[0].q)/F[0].q*100:NaN;
+  $('rDiff').textContent=isFinite(df)?(df>0?'+':'')+f(df,1)+'%':'–';
+  $('rDiffN').textContent=isFinite(df)?(Math.abs(df)<=5?'within ±5%: readings agree':df>0?'flow gained: air leaking in (or reading error)':'flow lost: check for leaks or blockage'):'needs 2 stations';
+  // air-to-cloth
+  const src=$('acSrc').value, avg=ok.length?ok.reduce((a,[c])=>a+c.q,0)/ok.length:NaN;
+  const Q=src==='c'?+$('acC').value:src==='avg'?avg:R[+src]?.q;
+  const am2=parseFloat($('ba').value), ft2=am2>0?am2*10.7639:Math.PI*(+$('bd').value/304.8)*(+$('bl').value/304.8)*(+$('bn').value||0);
+  const ac=Q/ft2, has=isFinite(ac)&&ft2>0, band={pj:[4,6,8],cart:[2,3,4],ra:[2,3,4]}[$('ft').value];
+  $('cA').textContent=ft2>0?f(ft2)+' ft² ('+f(ft2/10.7639,1)+' m²)':'–';
+  $('acBig').textContent=has?f(ac,2)+' : 1':'–';$('rAC').textContent=has?f(ac,2)+':1':'–';
+  $('rACm').textContent=has?f(ac,2)+' ft/min · '+f(ac*0.3048,2)+' m/min':'ft/min (CFM/ft²)';
+  $('acNote').textContent=(isFinite(Q)?f(Q)+' CFM through the cloth. ':'')+(has?(ac<=band[0]?'Within the usual range for this filter type.':ac<=band[1]?'Upper end of the usual range; watch differential pressure.':'High for this filter type; expect high ΔP and short bag life.'):'');
+  $('gI').style.left=(has?Math.min(ac/band[2],1)*100:0)+'%';$('gMid').textContent='typical ≤ '+band[0]+':1';$('gMax').textContent=band[2]+':1';
+  // sizing
+  const m=$('sv').value,sQ=+$('sQ').value,sV=+$('sV').value,sD=+$('sD').value,mm=$('du').value==='mm';
+  $('sQ').disabled=m==='q';$('sV').disabled=m==='v';$('sD').disabled=m==='d';
+  if(m==='d'){const din=12*Math.sqrt(4*sQ/(Math.PI*sV));$('sL').textContent='Required duct diameter';$('sR').textContent=mm?f(din*25.4)+' mm':f(din,2)+' in';$('sX').textContent=(mm?f(din,2)+' in':f(din*25.4)+' mm')+' · area '+f(Math.PI*(din/12)**2/4,3)+' ft²'}
+  else if(m==='v'){const v=sQ/areaFt(sD);$('sL').textContent='Duct velocity';$('sR').textContent=f(v)+' FPM';$('sX').textContent=f(v/196.85,1)+' m/s'+(vmin&&v<vmin?' · below minimum transport velocity':'')}
+  else{const q=sV*areaFt(sD);$('sL').textContent='Airflow';$('sR').textContent=f(q)+' CFM';$('sX').textContent=f(q*1.699)+' m³/h'}
+  drawPics(R);save();window._R=R;
+}
+
+function fromSample(){S=SAMPLE.map(([name,dia,mode,vals])=>({name,dia,mode,vals:vals.map(String)}))}
+const st=load();
+if(st&&st.S&&st.S.length){S=st.S;for(const k in st.o)if($(k)&&st.o[k]!=null)$(k).value=st.o[k]}else fromSample();
+render();
+$('sts').addEventListener('input',e=>{const el=e.target.closest('.st');if(!el)return;const s=S[+el.dataset.k];
+  if(e.target.dataset.f){s[e.target.dataset.f]=e.target.value;if(e.target.dataset.f==='dia')el.querySelectorAll('.pts small').forEach((sm,i)=>sm.textContent=ptInfo(i,np(),s.dia))}
+  else if(e.target.dataset.i!=null)s.vals[+e.target.dataset.i]=e.target.value;calc()});
+$('sts').addEventListener('change',e=>{if(e.target.dataset.f==='mode'){S[+e.target.closest('.st').dataset.k].mode=e.target.value;calc()}});
+$('sts').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b&&S.length>1){S.splice(+b.dataset.del,1);render();calc()}});
+document.querySelectorAll('.opts input,.opts select,.two input,.two select').forEach(i=>i.addEventListener('input',()=>{if(i.id==='np'||i.id==='du')render();calc()}));
+$('add').onclick=()=>{const l=S[S.length-1]||{dia:500,mode:'vpmm'};S.push({name:'',dia:l.dia,mode:l.mode,vals:[]});render();calc()};
+$('sample').onclick=()=>{fromSample();$('np').value='5';$('du').value='mm';render();calc()};
+$('clear').onclick=()=>{S.forEach(s=>s.vals=[]);render();calc()};
+$('copy').onclick=async()=>{
+  const n=np(),q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const h=['Station','Name','Duct dia','Unit','Reading type',...Array.from({length:n},(_,i)=>'I'+(i+1)),'Area ft2','Avg FPM','m/s','CFM','m3/h'].join(',');
+  const rows=S.map((s,k)=>{const c=window._R[k];return ['D'+(k+1),q(s.name),s.dia,$('du').value,s.mode,...Array.from({length:n},(_,i)=>s.vals[i]??''),
+    isFinite(c.A)?c.A.toFixed(4):'',isFinite(c.v)?c.v.toFixed(0):'',isFinite(c.v)?(c.v/196.85).toFixed(2):'',isFinite(c.q)?c.q.toFixed(0):'',isFinite(c.q)?(c.q*1.699).toFixed(0):''].join(',')});
+  try{await navigator.clipboard.writeText([h,...rows].join('\n'));$('msg').textContent='Copied. Paste into Excel or Sheets.'}catch(e){$('msg').textContent='Copy was blocked by the browser.'}
+};
+calc();
+}
+</script>
+<script>
+{
+const APP_VERSION='1.0';  // change this when you update, so you can see the new version
+document.getElementById('ver').textContent=APP_VERSION;
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+let ev=null;const b=document.getElementById('inst');
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;b.hidden=false});
+b.addEventListener('click',async()=>{if(!ev)return;ev.prompt();await ev.userChoice;ev=null;b.hidden=true});
+window.addEventListener('appinstalled',()=>{b.hidden=true});
+}
+</script>
+</body>
+</html>
